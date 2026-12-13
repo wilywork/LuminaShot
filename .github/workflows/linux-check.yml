@@ -1,0 +1,49 @@
+name: Linux Build Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Check Tauri on Linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libssl-dev \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libpipewire-0.3-dev \
+            libspa-0.2-dev \
+            libclang-dev \
+            libdbus-1-dev \
+            libgbm-dev \
+            libdrm-dev
+      - name: Build Frontend
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run build
+      - name: Check Rust Release Build
+        run: cargo check --manifest-path src-tauri/Cargo.toml --release --locked --target x86_64-unknown-linux-gnu

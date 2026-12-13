@@ -1,0 +1,12 @@
+[Desktop Entry]
+Categories={{categories}}
+{{#if comment}}
+Comment={{comment}}
+{{/if}}
+Exec={{exec}}
+StartupWMClass=luminashot
+StartupNotify=true
+Icon={{icon}}
+Name=LuminaShot
+Terminal=false
+Type=Application

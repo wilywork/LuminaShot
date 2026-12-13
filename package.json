@@ -1,0 +1,44 @@
+{
+  "name": "luminashot",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "bun run build && bun run tauri:kill && bun run tauri dev",
+    "dev": "vite",
+    "dev:landing": "vite --port 5173 --open /landing.html",
+    "build": "tsc && vite build",
+    "test": "bun test --isolate",
+    "build:landing": "bun ./scripts/build-landing.mjs",
+    "build:exe": "bun ./scripts/build-exe.mjs",
+    "build:deb": "bun ./scripts/build-release.mjs",
+    "build:dmg": "bun ./scripts/build-dmg.mjs",
+    "preview": "vite preview",
+    "preview:landing": "vite preview --outDir dist-landing --port 4173 --open /",
+    "tauri": "bun ./scripts/tauri-cli.mjs",
+    "tauri:dev": "bun ./scripts/tauri-dev.mjs",
+    "tauri:kill": "bun ./scripts/tauri-kill.mjs",
+    "tauri:prep": "bun ./scripts/tauri-prep.mjs",
+    "appremove": "sudo apt remove luminashot",
+    "appinstall": "sudo dpkg -i ./src-tauri/target/release/bundle/deb/luminashot_*_amd64.deb",
+    "version:sync": "bun ./scripts/sync-version.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
+    "lucide-react": "^1.39.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.5",
+    "@vitejs/plugin-react": "^6.1.0",
+    "happy-dom": "20.11.6",
+    "typescript": "~6.0.3",
+    "vite": "~8.2.6"
+  }
+}
