@@ -1,0 +1,22 @@
+:root {
+  --lumina-bg: #0b0f17;
+  --lumina-bg-gradient: radial-gradient(circle at 20% 0%, #151d2c 0%, #0b0f17 75%);
+  --lumina-surface: #121722;
+  --lumina-surface-hover: #171e2c;
+  --lumina-surface-active: rgba(124, 58, 237, 0.12);
+  --lumina-border: #1f2738;
+  --lumina-border-light: rgba(255, 255, 255, 0.08);
+  --lumina-border-focus: #7c3aed;
+  --lumina-accent: #7c3aed;
+  --lumina-accent-hover: #8b5cf6;
+  --lumina-accent-dark: #6d28d9;
+  --lumina-text-primary: #ffffff;
+  --lumina-text-secondary: #94a3b8;
+  --lumina-text-muted: #64748b;
+  --lumina-input-bg: #0d111a;
+  --lumina-badge-bg: #1a2232;
+  --lumina-status-ready: #10b981;
+  --lumina-status-busy: #f59e0b;
+  --lumina-danger: #ef4444;
+  --lumina-danger-bg: rgba(239, 68, 68, 0.15);
+}

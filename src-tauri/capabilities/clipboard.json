@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "clipboard",
+  "description": "Permissions for the clipboard history window",
+  "windows": ["clipboard-history"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-hide",
+    "core:window:allow-is-focused",
+    "core:window:allow-start-dragging"
+  ]
+}

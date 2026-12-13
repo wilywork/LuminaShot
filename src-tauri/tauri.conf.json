@@ -1,0 +1,101 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "luminashot",
+  "version": "1.0.0",
+  "identifier": "com.github.wilywork.luminashot",
+  "build": {
+    "beforeDevCommand": "bun run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "bun run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "LuminaShot",
+        "width": 1180,
+        "height": 720,
+        "minWidth": 860,
+        "minHeight": 600,
+        "visible": false,
+        "decorations": false,
+        "shadow": true
+      }
+    ],
+    "security": {
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$TEMP/luminashot/**",
+          "$VIDEO/**",
+          "$PICTURES/**"
+        ]
+      },
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: asset: http://asset.localhost https://asset.localhost",
+        "connect-src": "'self' data: blob: ipc: http://ipc.localhost https://ipc.localhost",
+        "object-src": "'none'",
+        "frame-src": "'self' about:",
+        "base-uri": "'none'",
+        "form-action": "'none'"
+      },
+      "devCsp": {
+        "default-src": "'self'",
+        "script-src": "'self' 'unsafe-inline'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: asset: http://asset.localhost https://asset.localhost",
+        "connect-src": "'self' data: blob: ws://localhost:1420 ws://localhost:1421 ipc: http://ipc.localhost https://ipc.localhost",
+        "object-src": "'none'",
+        "frame-src": "'self' about:",
+        "base-uri": "'none'",
+        "form-action": "'none'"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "createUpdaterArtifacts": true,
+    "category": "Graphics and Design",
+    "shortDescription": "Modern screenshot workflow",
+    "longDescription": "Modern screenshot workflow for Windows, Linux, and macOS",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    },
+    "linux": {
+      "deb": {
+        "desktopTemplate": "templates/main.desktop",
+        "postInstallScript": "scripts/postinst.sh",
+        "preRemoveScript": "scripts/prerm.sh"
+      },
+      "rpm": {
+        "desktopTemplate": "templates/main.desktop"
+      },
+      "appimage": {
+        "files": {}
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "requireSignedVersion": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ5MjM3M0ZDREYyRTRDRjgKUldUNFRDN2YvSE1qU2J0Q1hkQnRSTVJBOW9RS2ZMNWJTK3pEUWhpL1VtSllxcWVLTGNaQTd0OW0K",
+      "endpoints": [
+        "https://github.com/wilywork/LuminaShot/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

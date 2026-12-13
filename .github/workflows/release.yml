@@ -1,0 +1,255 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag de versão (ex: v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  create-draft:
+    name: Create Draft Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Resolve Release Ref
+        id: release-ref
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+          GITHUB_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$TAG_NAME" != v* ]] || ! git check-ref-format "refs/tags/$TAG_NAME"; then
+            echo "::error::Tag de release inválida."
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] &&
+            ! gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG_NAME"; then
+            if [[ "$GITHUB_REF" != "refs/heads/$GITHUB_DEFAULT_BRANCH" ]]; then
+              echo "::error::Crie novas tags de release pela branch padrão."
+              exit 1
+            fi
+            printf 'checkout_ref=%s\ncreate_tag=true\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          else
+            printf 'checkout_ref=refs/tags/%s\ncreate_tag=false\n' "$TAG_NAME" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release-ref.outputs.checkout_ref }}
+          persist-credentials: false
+
+      - name: Validate Release Version
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+        run: node ./scripts/sync-version.mjs "$TAG_NAME" --check
+
+      - name: Create Release Tag for Manual Run
+        if: steps.release-ref.outputs.create_tag == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event.inputs.tag }}
+        run: |
+          gh api --silent --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$TAG_NAME" -f "sha=$GITHUB_SHA"
+
+      - name: Ensure Draft Release Exists
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          ENDPOINT="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest/download/latest.json"
+          if ! jq -e --arg endpoint "$ENDPOINT" '.plugins.updater.endpoints == [$endpoint]' src-tauri/tauri.conf.json >/dev/null; then
+            echo "::error::A tag $TAG_NAME ainda não aponta para o repositório público de atualizações."
+            exit 1
+          fi
+          if DRAFT=$(gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft'); then
+            if [[ "$DRAFT" != true ]]; then
+              echo "::error::A release $TAG_NAME já foi publicada."
+              exit 1
+            fi
+          else
+            gh release create "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --draft --title "LuminaShot $TAG_NAME" --notes "Release $TAG_NAME do LuminaShot."
+          fi
+
+  build-tauri:
+    name: Build (${{ matrix.platform }})
+    needs: create-draft
+    strategy:
+      fail-fast: false
+      # Tauri reads and replaces the shared latest.json during each upload.
+      max-parallel: 1
+      matrix:
+        include:
+          - platform: windows-latest
+            args: '--bundles nsis --target x86_64-pc-windows-msvc -- --locked'
+          - platform: ubuntu-24.04
+            args: '--bundles deb --target x86_64-unknown-linux-gnu -- --locked'
+          - platform: macos-latest
+            args: '--bundles dmg,app --target universal-apple-darwin -- --locked'
+
+    runs-on: ${{ matrix.platform }}
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ github.event.inputs.tag || github.ref_name }}
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup Rust Stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Add macOS Rust Targets
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Install Linux Dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libssl-dev \
+            libgtk-3-dev \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libpipewire-0.3-dev \
+            libspa-0.2-dev \
+            libclang-dev \
+            libdbus-1-dev \
+            libgbm-dev \
+            libdrm-dev
+
+      - name: Verify Version from Tag
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+        run: bun ./scripts/sync-version.mjs "$TAG_NAME" --check
+
+      - name: Install Frontend Dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Build Tauri and Upload to Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && '-' || '' }}
+        with:
+          tagName: ${{ github.event.inputs.tag || github.ref_name }}
+          releaseName: 'LuminaShot ${{ github.event.inputs.tag || github.ref_name }}'
+          releaseBody: 'Release ${{ github.event.inputs.tag || github.ref_name }} do LuminaShot.'
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          tauriScript: bun run tauri
+          args: ${{ matrix.args }}
+
+  publish-release:
+    name: Publish Release
+    needs: [create-draft, build-tauri]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Release Tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ github.event.inputs.tag || github.ref_name }}
+          persist-credentials: false
+
+      - name: Install Minisign
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+
+      - name: Verify and Publish Draft Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          RELEASE_DIR=$(mktemp -d)
+          WINDOWS="luminashot_${VERSION}_x64-setup.exe"
+          LINUX="luminashot_${VERSION}_amd64.deb"
+          MACOS="luminashot_universal.app.tar.gz"
+          DMG="luminashot_${VERSION}_universal.dmg"
+          MANIFEST="$RELEASE_DIR/latest.json"
+          RELEASE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG_NAME"
+
+          gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json assets |
+            jq -e --arg name "$DMG" 'any(.assets[]; .name == $name and .size > 0)' >/dev/null
+          gh release download "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --dir "$RELEASE_DIR" \
+            --pattern latest.json --pattern "$WINDOWS" --pattern "$LINUX" --pattern "$MACOS"
+          jq -e --arg version "$VERSION" '.version == $version' "$MANIFEST" >/dev/null
+          jq -er '.plugins.updater.pubkey' src-tauri/tauri.conf.json |
+            base64 --decode > "$RELEASE_DIR/updater.pub"
+
+          verify_update() {
+            local asset=$1
+            shift
+            local target signature verified_signature=
+            for target in "$@"; do
+              if ! signature=$(jq -er --arg target "$target" --arg url "$RELEASE_URL/$asset" \
+                '.platforms[$target] | select(.url == $url) | .signature | strings | select(length > 0)' "$MANIFEST"); then
+                echo "::error::Entrada de atualização ausente ou inválida para $target."
+                return 1
+              fi
+              if [[ -n "$verified_signature" ]]; then
+                if [[ "$signature" != "$verified_signature" ]]; then
+                  echo "::error::Assinaturas divergentes para $asset no manifesto de atualização."
+                  return 1
+                fi
+                continue
+              fi
+              printf '%s' "$signature" | base64 --decode > "$RELEASE_DIR/updater.minisig"
+              minisign -Vm "$RELEASE_DIR/$asset" -p "$RELEASE_DIR/updater.pub" \
+                -x "$RELEASE_DIR/updater.minisig" -q
+              if ! sed -n '3p' "$RELEASE_DIR/updater.minisig" | tr '\t' '\n' | grep -Fx -- "version:$VERSION" >/dev/null; then
+                echo "::error::A assinatura de $asset não confirma a versão $VERSION."
+                return 1
+              fi
+              verified_signature=$signature
+            done
+          }
+
+          verify_update "$WINDOWS" windows-x86_64-nsis windows-x86_64
+          verify_update "$LINUX" linux-x86_64-deb linux-x86_64
+          verify_update "$MACOS" darwin-aarch64-app darwin-x86_64-app darwin-aarch64 darwin-x86_64
+          echo "Publicando release oficial para a tag $TAG_NAME..."
+          gh release edit "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
